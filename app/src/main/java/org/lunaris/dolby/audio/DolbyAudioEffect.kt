@@ -13,22 +13,28 @@ import java.util.UUID
 
 class DolbyAudioEffect(priority: Int, audioSession: Int) {
 
-    private val effect: AudioEffect = createAudioEffect(priority, audioSession)
+    private val effect: AudioEffect? = createAudioEffect(priority, audioSession)
+
+    val isAvailable: Boolean
+        get() = effect != null
 
     var enabled: Boolean
-        get() = effect.enabled
+        get() = effect?.enabled ?: false
         set(value) {
-            effect.enabled = value
+            runCatching { effect?.enabled = value }
+                .onFailure { DolbyConstants.dlog(TAG, "Failed setting enabled=$value: ${it.message}") }
         }
 
     val id: Int
-        get() = effect.id
+        get() = effect?.id ?: 0
 
-    fun hasControl(): Boolean = effect.hasControl()
+    fun hasControl(): Boolean = runCatching { effect?.hasControl() ?: false }.getOrDefault(false)
 
-    fun setEnabled(enabled: Boolean): Int = effect.setEnabled(enabled)
+    fun setEnabled(enabled: Boolean): Int = runCatching { effect?.setEnabled(enabled) ?: -1 }.getOrDefault(-1)
 
-    fun release() = effect.release()
+    fun release() {
+        runCatching { effect?.release() }
+    }
 
     var dsOn: Boolean
         get() = getIntParam(EFFECT_PARAM_ENABLE) == 1
@@ -44,11 +50,23 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
         }
 
     private fun setParam(param: Int, value: ByteArray): Int {
-        return setParameterMethod.invoke(effect, param, value) as Int
+        val fx = effect ?: return -1
+        return runCatching {
+            setParameterMethod.invoke(fx, param, value) as Int
+        }.getOrElse {
+            DolbyConstants.dlog(TAG, "setParam($param) failed: ${it.message}")
+            -1
+        }
     }
 
     private fun getParam(param: Int, value: ByteArray): Int {
-        return getParameterMethod.invoke(effect, param, value) as Int
+        val fx = effect ?: return -1
+        return runCatching {
+            getParameterMethod.invoke(fx, param, value) as Int
+        }.getOrElse {
+            DolbyConstants.dlog(TAG, "getParam($param) failed: ${it.message}")
+            -1
+        }
     }
 
     private fun checkStatus(status: Int) {
@@ -58,6 +76,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
     }
 
     private fun setIntParam(param: Int, value: Int) {
+        if (effect == null) return
         DolbyConstants.dlog(TAG, "setIntParam($param, $value)")
         val buf = ByteArray(12)
         int32ToByteArray(param, buf, 0)
@@ -67,6 +86,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
     }
 
     private fun getIntParam(param: Int): Int {
+        if (effect == null) return 0
         val buf = ByteArray(12)
         int32ToByteArray(param, buf, 0)
         checkStatus(getParam(EFFECT_PARAM_CPDP_VALUES + param, buf))
@@ -76,11 +96,13 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
     }
 
     fun resetProfileSpecificSettings(profile: Int = this.profile) {
+        if (effect == null) return
         DolbyConstants.dlog(TAG, "resetProfileSpecificSettings: profile=$profile")
         setIntParam(EFFECT_PARAM_RESET_PROFILE_SETTINGS, profile)
     }
 
     fun setDapParameter(param: DsParam, values: IntArray, profile: Int = this.profile) {
+        if (effect == null) return
         DolbyConstants.dlog(TAG, "setDapParameter: profile=$profile param=$param")
         val length = values.size
         val buf = ByteArray((length + 4) * 4)
@@ -99,6 +121,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
         setDapParameter(param, intArrayOf(value), profile)
 
     fun getDapParameter(param: DsParam, profile: Int = this.profile): IntArray {
+        if (effect == null) return IntArray(param.length)
         DolbyConstants.dlog(TAG, "getDapParameter: profile=$profile param=$param")
         val length = param.length
         val buf = ByteArray((length + 2) * 4)
@@ -151,13 +174,43 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
             ).apply { isAccessible = true }
         }
 
-        private fun createAudioEffect(priority: Int, audioSession: Int): AudioEffect {
-            return try {
-                audioEffectCtor.newInstance(EFFECT_TYPE_NULL, EFFECT_TYPE_DAP, priority, audioSession)
-            } catch (e: Throwable) {
-                DolbyConstants.dlog(TAG, "Proxy DAP init failed, falling back to SW DAP (libswdapaidl.so): $e")
-                audioEffectCtor.newInstance(EFFECT_TYPE_DAP, EFFECT_UUID_SW_DAP, priority, audioSession)
+        private fun createAudioEffect(priority: Int, audioSession: Int): AudioEffect? {
+            val candidates = linkedSetOf<Pair<UUID, UUID>>().apply {
+                add(EFFECT_TYPE_DAP to EFFECT_UUID_SW_DAP)
+                add(EFFECT_TYPE_NULL to EFFECT_UUID_SW_DAP)
+                add(EFFECT_TYPE_NULL to EFFECT_TYPE_DAP)
+                add(EFFECT_TYPE_DAP to EFFECT_TYPE_DAP)
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    AudioEffect.queryEffects()?.forEach { desc ->
+                        val name = desc.name.orEmpty().lowercase()
+                        val impl = desc.implementor.orEmpty().lowercase()
+                        if (name.contains("dolby") || name.contains("dap") ||
+                            impl.contains("dolby") || impl.contains("dap") ||
+                            desc.type == EFFECT_TYPE_DAP || desc.uuid == EFFECT_UUID_SW_DAP
+                        ) {
+                            DolbyConstants.dlog(
+                                TAG,
+                                "Discovered effect: name=${desc.name} type=${desc.type} uuid=${desc.uuid}"
+                            )
+                            add(desc.type to desc.uuid)
+                            add(EFFECT_TYPE_NULL to desc.uuid)
+                        }
+                    }
+                }
             }
+
+            for ((typeUuid, implUuid) in candidates) {
+                try {
+                    val created = audioEffectCtor.newInstance(typeUuid, implUuid, priority, audioSession)
+                    DolbyConstants.dlog(TAG, "Bound AudioEffect type=$typeUuid uuid=$implUuid")
+                    return created
+                } catch (e: Throwable) {
+                    DolbyConstants.dlog(TAG, "Failed type=$typeUuid uuid=$implUuid: ${e.cause ?: e}")
+                }
+            }
+            DolbyConstants.dlog(TAG, "No compatible Dolby AudioEffect initialized; running in safe no-crash mode")
+            return null
         }
 
         private fun int32ToByteArray(value: Int, dst: ByteArray, index: Int) {

@@ -44,9 +44,9 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     private fun createDolbyEffect(): DolbyAudioEffect {
         return try {
             DolbyAudioEffect(EFFECT_PRIORITY, audioSession = 0)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             DolbyConstants.dlog(TAG, "Failed to create Dolby effect: ${e.message}")
-            throw e
+            DolbyAudioEffect(EFFECT_PRIORITY, audioSession = 0)
         }
     }
 
