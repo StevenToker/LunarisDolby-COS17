@@ -176,30 +176,38 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     fun getCurrentProfile(): Int {
         return try {
-            checkEffect()
-            restoreSavedProfileIfNeeded()
-            dolbyEffect.profile
+            val saved = defaultPrefs.getString(DolbyConstants.PREF_PROFILE, null)?.toIntOrNull()
+            if (dolbyEffect.isAvailable) {
+                checkEffect()
+                restoreSavedProfileIfNeeded()
+                dolbyEffect.profile
+            } else {
+                saved ?: 0
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error getting current profile: ${e.message}")
-            0
+            defaultPrefs.getString(DolbyConstants.PREF_PROFILE, null)?.toIntOrNull() ?: 0
         }
     }
 
     fun setCurrentProfile(profile: Int) {
         if (isReleased) return
-        
         try {
-            checkEffect()
-            dolbyEffect.profile = profile
             defaultPrefs.edit().putString(DolbyConstants.PREF_PROFILE, profile.toString()).apply()
-            if (!verifyProfileSaved(profile)) {
-                DolbyConstants.dlog(TAG, "WARNING: Profile may not have been saved correctly!")
-            }
-            restoreProfilePreset(profile)
             _currentProfile.value = profile
-            DolbyConstants.dlog(TAG, "Profile set to: $profile")
+            if (dolbyEffect.isAvailable) {
+                checkEffect()
+                dolbyEffect.profile = profile
+                if (!verifyProfileSaved(profile)) {
+                    DolbyConstants.dlog(TAG, "WARNING: Profile may not have been saved correctly!")
+                }
+                restoreProfilePreset(profile)
+            }
+            DolbyConstants.dlog(TAG, "Profile set to: $profile (effectAvailable=${dolbyEffect.isAvailable})")
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting current profile: ${e.message}")
+            defaultPrefs.edit().putString(DolbyConstants.PREF_PROFILE, profile.toString()).apply()
+            _currentProfile.value = profile
         }
     }
 
