@@ -131,7 +131,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     private fun checkIsOnSpeaker(): Boolean {
         return try {
-            val device = audioManager.getDevicesForAttributes(ATTRIBUTES_MEDIA)[0]
+            val device = audioManager.getAudioDevicesForAttributes(ATTRIBUTES_MEDIA)[0]
             device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error checking speaker state: ${e.message}")

@@ -55,7 +55,7 @@ class DolbyEffectService : Service() {
 
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
-            val isActive = configs?.any { it.isActive } == true
+            val isActive = configs?.any { runCatching { it.javaClass.getMethod("isActive").invoke(it) as? Boolean ?: true }.getOrDefault(true) } == true
             if (isActive) {
                 repository.applySavedState()
             }
@@ -121,7 +121,7 @@ class DolbyEffectService : Service() {
     private fun getCurrentOutputDevice(): AudioDeviceInfo? {
         val routedDevice = try {
             audioManager
-                .getDevicesForAttributes(ATTRIBUTES_MEDIA)
+                .getAudioDevicesForAttributes(ATTRIBUTES_MEDIA)
                 .firstOrNull()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to get active media route", e)
