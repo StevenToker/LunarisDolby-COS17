@@ -246,21 +246,27 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     }
 
     fun getBassEnhancerEnabled(profile: Int): Boolean {
+        val prefs = getProfilePrefs(profile)
         return try {
-            dolbyEffect.getDapParameterBool(DsParam.BASS_ENHANCER_ENABLE, profile)
+            if (dolbyEffect.isAvailable) {
+                dolbyEffect.getDapParameterBool(DsParam.BASS_ENHANCER_ENABLE, profile)
+            } else {
+                prefs.getBoolean(DolbyConstants.PREF_BASS, false)
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error getting bass enhancer: ${e.message}")
-            false
+            prefs.getBoolean(DolbyConstants.PREF_BASS, false)
         }
     }
 
     fun setBassEnhancerEnabled(profile: Int, enabled: Boolean) {
         if (isReleased) return
-        
+        getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_BASS, enabled).apply()
         try {
-            checkEffect()
-            dolbyEffect.setDapParameter(DsParam.BASS_ENHANCER_ENABLE, enabled, profile)
-            getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_BASS, enabled).apply()
+            if (dolbyEffect.isAvailable) {
+                checkEffect()
+                dolbyEffect.setDapParameter(DsParam.BASS_ENHANCER_ENABLE, enabled, profile)
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting bass enhancer: ${e.message}")
         }
@@ -453,32 +459,42 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     }
 
     fun getIeqPreset(profile: Int): Int {
+        val prefs = getProfilePrefs(profile)
         return try {
-            dolbyEffect.getDapParameterInt(DsParam.IEQ_PRESET, profile)
+            if (dolbyEffect.isAvailable) {
+                dolbyEffect.getDapParameterInt(DsParam.IEQ_PRESET, profile)
+            } else {
+                prefs.getString(DolbyConstants.PREF_IEQ, "0")?.toIntOrNull() ?: 0
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error getting IEQ preset: ${e.message}")
-            0
+            prefs.getString(DolbyConstants.PREF_IEQ, "0")?.toIntOrNull() ?: 0
         }
     }
 
     fun setIeqPreset(profile: Int, preset: Int) {
         if (isReleased) return
-        
+        getProfilePrefs(profile).edit().putString(DolbyConstants.PREF_IEQ, preset.toString()).apply()
         try {
-            checkEffect()
-            dolbyEffect.setDapParameter(DsParam.IEQ_PRESET, preset, profile)
-            getProfilePrefs(profile).edit().putString(DolbyConstants.PREF_IEQ, preset.toString()).apply()
+            if (dolbyEffect.isAvailable) {
+                checkEffect()
+                dolbyEffect.setDapParameter(DsParam.IEQ_PRESET, preset, profile)
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting IEQ preset: ${e.message}")
         }
     }
 
     fun getHeadphoneVirtualizerEnabled(profile: Int): Boolean {
+        val prefs = getProfilePrefs(profile)
         return try {
-            dolbyEffect.getDapParameterBool(DsParam.HEADPHONE_VIRTUALIZER, profile)
+            if (dolbyEffect.isAvailable) {
+                dolbyEffect.getDapParameterBool(DsParam.HEADPHONE_VIRTUALIZER, profile)
+            } else {
+                prefs.getBoolean(DolbyConstants.PREF_HP_VIRTUALIZER, false)
+            }
         } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error getting headphone virtualizer: ${e.message}")
-            false
+            prefs.getBoolean(DolbyConstants.PREF_HP_VIRTUALIZER, false)
         }
     }
 
@@ -495,11 +511,15 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     }
 
     fun getSpeakerVirtualizerEnabled(profile: Int): Boolean {
+        val prefs = getProfilePrefs(profile)
         return try {
-            dolbyEffect.getDapParameterBool(DsParam.SPEAKER_VIRTUALIZER, profile)
+            if (dolbyEffect.isAvailable) {
+                dolbyEffect.getDapParameterBool(DsParam.SPEAKER_VIRTUALIZER, profile)
+            } else {
+                prefs.getBoolean(DolbyConstants.PREF_SPK_VIRTUALIZER, false)
+            }
         } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error getting speaker virtualizer: ${e.message}")
-            false
+            prefs.getBoolean(DolbyConstants.PREF_SPK_VIRTUALIZER, false)
         }
     }
 
@@ -538,11 +558,15 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     }
 
     fun getDialogueEnhancerEnabled(profile: Int): Boolean {
+        val prefs = getProfilePrefs(profile)
         return try {
-            dolbyEffect.getDapParameterBool(DsParam.DIALOGUE_ENHANCER_ENABLE, profile)
+            if (dolbyEffect.isAvailable) {
+                dolbyEffect.getDapParameterBool(DsParam.DIALOGUE_ENHANCER_ENABLE, profile)
+            } else {
+                prefs.getBoolean(DolbyConstants.PREF_DIALOGUE, false)
+            }
         } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error getting dialogue enhancer: ${e.message}")
-            false
+            prefs.getBoolean(DolbyConstants.PREF_DIALOGUE, false)
         }
     }
 
