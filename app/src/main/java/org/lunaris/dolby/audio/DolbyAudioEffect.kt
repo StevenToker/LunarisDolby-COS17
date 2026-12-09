@@ -10,6 +10,7 @@ import android.media.audiofx.AudioEffect
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.DolbyConstants.DsParam
 import java.util.UUID
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 class DolbyAudioEffect(priority: Int, audioSession: Int) {
 
@@ -144,6 +145,12 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
 
     companion object {
         private const val TAG = "DolbyAudioEffect"
+
+        init {
+            runCatching {
+                HiddenApiBypass.addHiddenApiExemptions("")
+            }
+        }
         private val effectLock = Any()
         @Volatile
         private var sharedEffect: AudioEffect? = null
