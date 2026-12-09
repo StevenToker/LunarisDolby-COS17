@@ -4,7 +4,7 @@
      Copyright (C) 2024-2025 Lunaris AOSP
      SPDX-License-Identifier: Apache-2.0
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
