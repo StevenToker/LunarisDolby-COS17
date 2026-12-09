@@ -13,7 +13,7 @@ import java.util.UUID
 
 class DolbyAudioEffect(priority: Int, audioSession: Int) {
 
-    private val effect: AudioEffect? = createAudioEffect(priority, audioSession)
+    private val effect: AudioEffect? = getOrCreateSharedEffect(priority, audioSession)
 
     val isAvailable: Boolean
         get() = effect != null
@@ -33,7 +33,13 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
     fun setEnabled(enabled: Boolean): Int = runCatching { effect?.setEnabled(enabled) ?: -1 }.getOrDefault(-1)
 
     fun release() {
-        runCatching { effect?.release() }
+        synchronized(effectLock) {
+            val fx = sharedEffect
+            if (fx != null && !runCatching { fx.hasControl() }.getOrDefault(false)) {
+                runCatching { fx.release() }
+                sharedEffect = null
+            }
+        }
     }
 
     var dsOn: Boolean
@@ -138,6 +144,20 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) {
 
     companion object {
         private const val TAG = "DolbyAudioEffect"
+        private val effectLock = Any()
+        @Volatile
+        private var sharedEffect: AudioEffect? = null
+
+        private fun getOrCreateSharedEffect(priority: Int, audioSession: Int): AudioEffect? {
+            synchronized(effectLock) {
+                val existing = sharedEffect
+                if (existing != null) return existing
+                return createAudioEffect(priority, audioSession).also {
+                    sharedEffect = it
+                    DolbyConstants.dlog(TAG, "Shared AudioEffect created: id=${it?.id}, enabled=${it?.enabled}, hasControl=${it?.hasControl()}")
+                }
+            }
+        }
         private val EFFECT_TYPE_NULL = UUID.fromString("ec7178ec-e5e1-4432-a3f4-4657e6795210")
         private val EFFECT_TYPE_DAP = UUID.fromString("9d4921da-8225-4f29-aefa-39537a04bcaa")
         private val EFFECT_UUID_SW_DAP = UUID.fromString("6ab06da4-c516-4611-8166-452799218539")
