@@ -147,22 +147,30 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     fun getDolbyEnabled(): Boolean {
         return try {
-            dolbyEffect.dsOn
+            if (dolbyEffect.isAvailable) {
+                dolbyEffect.dsOn
+            } else {
+                defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error getting Dolby enabled state: ${e.message}")
-            false
+            defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
         }
     }
 
     fun setDolbyEnabled(enabled: Boolean) {
         if (isReleased) return
-        
+
         try {
-            checkEffect()
-            dolbyEffect.dsOn = enabled
+            DolbyConstants.dlog(TAG, "setDolbyEnabled($enabled), effectAvailable=${dolbyEffect.isAvailable}")
+            if (dolbyEffect.isAvailable) {
+                checkEffect()
+                dolbyEffect.dsOn = enabled
+            }
             defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${e.message}")
+            defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
         }
     }
 
